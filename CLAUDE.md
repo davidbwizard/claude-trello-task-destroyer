@@ -37,7 +37,16 @@ This is an MCP (Model Context Protocol) server that exposes Trello operations as
 - `TRELLO_API_KEY` — Trello API key (required)
 - `TRELLO_TOKEN` — Trello API token (required)
 
+- `TRELLO_CONFIG_PATH` — absolute path to the cache file (optional; defaults to `trello-config.json` in the install directory)
+
 These are passed via the MCP server registration (`claude mcp add -e ...`), not `.env` files.
+
+`TRELLO_CONFIG_PATH` is what makes a second Trello account possible. Two
+registrations sharing one cache file would overwrite each other's
+`defaultBoardId` and `boards` map, and the 24h refresh in `ensureConfig()`
+would do it silently. Give each account its own path. The override must be
+absolute — the client sets the server's working directory, so a relative path
+is ambiguous and is rejected at startup.
 
 ### Setup
 

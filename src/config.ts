@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync, existsSync } from "fs";
-import { join, dirname } from "path";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
+import { join, dirname, isAbsolute } from "path";
 import { fileURLToPath } from "url";
 import { TrelloClient } from "./trello-client.js";
 import { QAAutomationConfig } from "./types.js";
@@ -31,7 +31,34 @@ export interface TrelloMcpConfig {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-const CONFIG_PATH = join(__dirname, "..", "trello-config.json");
+
+/**
+ * Resolves where the board/label/list cache is stored.
+ *
+ * Defaults to the install directory, which is correct for a single Trello
+ * account. TRELLO_CONFIG_PATH exists so a second registration (a different
+ * account) can keep its own cache: two servers sharing one file would
+ * overwrite each other's defaultBoardId and boards map, and the 24h
+ * auto-refresh in ensureConfig() would do it silently in the background —
+ * producing name-resolution failures that appear to fix themselves.
+ *
+ * The override must be absolute. An MCP server's working directory is set
+ * by the client, so a relative path would land somewhere unpredictable;
+ * failing at startup beats caching to the wrong file.
+ */
+function resolveConfigPath(): string {
+  const override = process.env.TRELLO_CONFIG_PATH;
+  if (!override) return join(__dirname, "..", "trello-config.json");
+  if (!isAbsolute(override)) {
+    throw new Error(
+      `TRELLO_CONFIG_PATH must be an absolute path (got "${override}"). ` +
+        "An MCP server's working directory is set by the client, so relative paths are ambiguous."
+    );
+  }
+  return override;
+}
+
+const CONFIG_PATH = resolveConfigPath();
 
 // ============================================================
 // Load / Save
@@ -52,6 +79,8 @@ export function loadConfig(): TrelloMcpConfig | null {
 }
 
 export function saveConfig(config: TrelloMcpConfig): void {
+  // A custom TRELLO_CONFIG_PATH may name a directory that does not exist yet.
+  mkdirSync(dirname(CONFIG_PATH), { recursive: true });
   writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2) + "\n", "utf-8");
   cachedConfig = config;
 }
