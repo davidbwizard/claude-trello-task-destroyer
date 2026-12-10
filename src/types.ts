@@ -32,6 +32,10 @@ export interface TrelloCard {
   // Only populated by getCard — the list endpoints do not request this field,
   // so it is optional rather than a lie about what the others return.
   idMembers?: string[];
+  // The card number people quote ("card 512"). getCardsByList and the write
+  // calls return it; the other reads don't request it.
+  idShort?: number;
+  shortUrl?: string;
 }
 
 export interface TrelloList {
@@ -52,6 +56,7 @@ export interface TrelloAction {
     card?: {
       id: string;
       name: string;
+      idShort?: number;
     };
     list?: {
       id: string;

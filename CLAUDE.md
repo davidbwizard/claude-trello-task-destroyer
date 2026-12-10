@@ -93,7 +93,8 @@ trello_get_cards_by_label(boardName: "Shell Shockers Working Board", labelName: 
 Board names are resolved case-insensitively from the cached boards list. If omitted, the default board is used.
 
 ### Viewing Cards
-- To see everything in a list: `trello_get_cards_by_list` — use `listName` (e.g. `"Inbox"`) or `listId`
+- To see everything in a list: `trello_get_cards_by_list` — use `listName` (e.g. `"Inbox"`) or `listId`. Add `compact: true` to get names, numbers and labels without descriptions (a busy list is otherwise 60-90 KB)
+- To find one card by its title: `trello_search_cards`, not a whole-list dump
 - To filter by category: `trello_get_cards_by_label` — use `labelName` (e.g. `"Bug"`) or `labelId`
 - To search within the board: `trello_search_cards` with a query string
 - Always display card labels alongside the card name — they provide important context
@@ -116,6 +117,7 @@ When presenting cards, format labels meaningfully. For example:
 - **Move between lists** when task status changes: use `trello_move_card` with `listName`
   - Example flow: Inbox → In Progress → Ready for QA → Complete
 - **Add comments** to track progress or notes: use `trello_add_comment`
+- The write tools reply short (id, idShort, name, list id, due, closed, label names, last activity, url); pass `verbose: true` only when you need the whole object, such as the saved description
 
 ### Attachments
 - **List attachments**: `trello_get_card_attachments`

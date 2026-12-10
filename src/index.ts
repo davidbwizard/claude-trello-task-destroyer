@@ -27,6 +27,14 @@ import {
 } from "./config.js";
 import { startQAPolling, getPendingWork } from "./qa-automation.js";
 import { initProject } from "./project-init.js";
+import type { TrelloAction, TrelloCard } from "./types.js";
+
+// Shared by every write tool: they reply short unless asked.
+const verboseProp = {
+  type: "boolean",
+  description:
+    "Return the whole Trello object (description included) instead of the short reply: id, idShort, name, list id, due, closed, label names, last activity, url. Default false.",
+};
 
 // ============================================================
 // Tool definitions
@@ -126,7 +134,7 @@ const trelloGetCardTool: Tool = {
 const trelloGetCardsByListTool: Tool = {
   name: "trello_get_cards_by_list",
   description:
-    "Retrieves all cards in a specific list. Provide listId or listName (resolved from cache). Uses default board if boardId/boardName is omitted.",
+    "Retrieves all cards in a specific list. Provide listId or listName (resolved from cache). Uses default board if boardId/boardName is omitted. Pass compact: true to get names without descriptions — a busy list is otherwise 60-90 KB.",
   inputSchema: {
     type: "object",
     properties: {
@@ -146,6 +154,11 @@ const trelloGetCardsByListTool: Tool = {
         type: "string",
         description:
           "List name (alternative to listId — resolved via cached config)",
+      },
+      compact: {
+        type: "boolean",
+        description:
+          "Return each card as id, idShort, name, list, due, labels (names), last activity and url — no description. Default false.",
       },
     },
   },
@@ -222,6 +235,7 @@ const trelloAddCardTool: Tool = {
           "Array of label names to apply (alternative to labels — resolved via cache)",
         items: { type: "string" },
       },
+      verbose: verboseProp,
     },
     required: ["name"],
   },
@@ -274,6 +288,7 @@ const trelloUpdateCardTool: Tool = {
           "Replace labels with these label names (optional — resolved via cache)",
         items: { type: "string" },
       },
+      verbose: verboseProp,
     },
     required: ["cardId"],
   },
@@ -306,6 +321,7 @@ const trelloMoveCardTool: Tool = {
         type: "string",
         description: "Destination list name (alternative to listId)",
       },
+      verbose: verboseProp,
     },
     required: ["cardId"],
   },
@@ -321,6 +337,7 @@ const trelloArchiveCardTool: Tool = {
         type: "string",
         description: "The ID of the card to archive",
       },
+      verbose: verboseProp,
     },
     required: ["cardId"],
   },
@@ -330,7 +347,8 @@ const trelloArchiveCardTool: Tool = {
 
 const trelloAddCommentTool: Tool = {
   name: "trello_add_comment",
-  description: "Adds a comment to a card.",
+  description:
+    "Adds a comment to a card. Replies with the comment id and date and the card's id, number and name; pass verbose: true for the whole action.",
   inputSchema: {
     type: "object",
     properties: {
@@ -341,6 +359,11 @@ const trelloAddCommentTool: Tool = {
       text: {
         type: "string",
         description: "The comment text",
+      },
+      verbose: {
+        type: "boolean",
+        description:
+          "Return the whole Trello action (it repeats the comment text) instead of the short reply. Default false.",
       },
     },
     required: ["cardId", "text"],
@@ -864,6 +887,45 @@ function ensureAttachmentDir(): void {
 }
 
 // ============================================================
+// Short replies
+// ============================================================
+
+// A full card from a list or a write is 1-4 KB (description, label objects,
+// badges, cover); an Inbox listing was 63-90 KB on one line, and a release
+// day's 33 comments and 34 moves each echoed the whole card back (papercuts
+// review 2026-12-10). These keep what a caller acts on next.
+function shortCard(card: TrelloCard) {
+  return {
+    id: card.id,
+    idShort: card.idShort,
+    name: card.name,
+    idList: card.idList,
+    due: card.due,
+    closed: card.closed,
+    // An unnamed label shows its colour; one with neither is left out.
+    labels: (card.labels ?? []).map((l) => l.name || l.color).filter(Boolean),
+    dateLastActivity: card.dateLastActivity,
+    url: card.shortUrl ?? card.url,
+  };
+}
+
+function shortComment(action: TrelloAction) {
+  return {
+    id: action.id,
+    date: action.date,
+    cardId: action.data?.card?.id,
+    cardIdShort: action.data?.card?.idShort,
+    cardName: action.data?.card?.name,
+  };
+}
+
+// Writes reply short unless the caller asks for everything.
+function writeReply<T>(full: T, short: (x: T) => unknown, args: Record<string, unknown>) {
+  const body = args.verbose === true ? full : short(full);
+  return { content: [{ type: "text", text: JSON.stringify(body) }] };
+}
+
+// ============================================================
 // Server
 // ============================================================
 
@@ -1046,8 +1108,9 @@ async function main() {
               boardId
             );
             const cards = await trelloClient.getCardsByList(listId);
+            const body = args.compact === true ? cards.map(shortCard) : cards;
             return {
-              content: [{ type: "text", text: JSON.stringify(cards) }],
+              content: [{ type: "text", text: JSON.stringify(body) }],
             };
           }
 
@@ -1095,9 +1158,7 @@ async function main() {
               dueDate: args.dueDate as string | undefined,
               labels: resolvedLabels,
             });
-            return {
-              content: [{ type: "text", text: JSON.stringify(card) }],
-            };
+            return writeReply(card, shortCard, args);
           }
 
           case "trello_update_card": {
@@ -1136,9 +1197,7 @@ async function main() {
               listId,
               labels: resolvedLabels,
             });
-            return {
-              content: [{ type: "text", text: JSON.stringify(card) }],
-            };
+            return writeReply(card, shortCard, args);
           }
 
           case "trello_move_card": {
@@ -1156,18 +1215,14 @@ async function main() {
               boardId
             );
             const card = await trelloClient.moveCard(cardId, listId);
-            return {
-              content: [{ type: "text", text: JSON.stringify(card) }],
-            };
+            return writeReply(card, shortCard, args);
           }
 
           case "trello_archive_card": {
             const cardId = args.cardId as string;
             if (!cardId) throw new Error("Missing required argument: cardId");
             const card = await trelloClient.archiveCard(cardId);
-            return {
-              content: [{ type: "text", text: JSON.stringify(card) }],
-            };
+            return writeReply(card, shortCard, args);
           }
 
           // -- Comments --------------------------------------
@@ -1177,9 +1232,7 @@ async function main() {
             if (!cardId || !text)
               throw new Error("Missing required arguments: cardId, text");
             const comment = await trelloClient.addComment(cardId, text);
-            return {
-              content: [{ type: "text", text: JSON.stringify(comment) }],
-            };
+            return writeReply(comment, shortComment, args);
           }
 
           case "trello_get_comments": {

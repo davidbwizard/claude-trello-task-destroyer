@@ -204,7 +204,7 @@ Cards with this structure are auto-classified as simple text and handled without
 | `trello_get_config` | View the current cached config (boards, labels, lists) |
 | `trello_get_board_labels` | Get all labels on a board (default board if omitted) |
 | `trello_get_cards_by_label` | Filter cards by label name or ID |
-| `trello_get_cards_by_list` | Get all cards in a list by name or ID |
+| `trello_get_cards_by_list` | Get all cards in a list by name or ID; `compact: true` drops descriptions |
 | `trello_search_cards` | Search cards within a board by keyword |
 | `trello_move_card` | Move a card to a list by name or ID |
 | `trello_add_comment` | Add a comment to a card |
@@ -220,6 +220,12 @@ Cards with this structure are auto-classified as simple text and handled without
 | `trello_get_card_creator` | Get the creator of a card |
 | `trello_get_card_attachments` | List attachments on a card |
 | `trello_download_attachment` | Download an attachment (images inline, files to temp path) |
+
+The write tools (`trello_add_card`, `trello_update_card`, `trello_move_card`,
+`trello_archive_card`, `trello_add_comment`) reply short. A card comes back as
+its id, number (`idShort`), name, list id, due date, closed flag, label names,
+last activity and url; a comment as its id and date plus the card's id, number
+and name. Pass `verbose: true` for the whole Trello object.
 
 ### QA Automation Tools (2)
 
